@@ -16,25 +16,22 @@
 #include <errno.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "tst_test.h"
+#include "lapi/fcntl.h"
 
 static char fifo[100];
 static int rfd, wfd;
-static long page_size;
+static int pipe_size;
+static char *wbuf;
 
 static void verify_write(void)
 {
-	char wbuf[8 * page_size];
-
-	TST_EXP_FAIL2(write(wfd, wbuf, sizeof(wbuf)), EAGAIN);
+	TST_EXP_FAIL2(write(wfd, wbuf, pipe_size), EAGAIN);
 }
 
 static void setup(void)
 {
-	page_size = getpagesize();
-
-	char wbuf[17 * page_size];
-
 	sprintf(fifo, "%s.%d", fifo, getpid());
 
 	SAFE_MKNOD(fifo, S_IFIFO | 0777, 0);
@@ -42,11 +39,16 @@ static void setup(void)
 	rfd = SAFE_OPEN(fifo, O_RDONLY | O_NONBLOCK);
 	wfd = SAFE_OPEN(fifo, O_WRONLY | O_NONBLOCK);
 
-	SAFE_WRITE(SAFE_WRITE_ANY, wfd, wbuf, sizeof(wbuf));
+	pipe_size = SAFE_FCNTL(wfd, F_GETPIPE_SZ);
+	wbuf = SAFE_MALLOC(pipe_size);
+	memset(wbuf, 'x', pipe_size);
+	SAFE_WRITE(SAFE_WRITE_ALL, wfd, wbuf, pipe_size);
 }
 
 static void cleanup(void)
 {
+	free(wbuf);
+
 	if (rfd > 0)
 		SAFE_CLOSE(rfd);
 
