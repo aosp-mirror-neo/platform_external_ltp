@@ -121,7 +121,7 @@ static void setup(void)
 {
 	char discard_path[PATH_MAX];
 	unsigned long discard_max_bytes = 0;
-	size_t page_size, blk_size, alloc_units;
+	size_t page_size, kpage_size, blk_size, alloc_units;
 	struct stat st;
 	int fd;
 
@@ -159,6 +159,9 @@ static void setup(void)
 	SAFE_STAT(BACKING_FILE, &st);
 
 	page_size = getpagesize();
+	kpage_size = tst_kernel_page_size();
+	if (kpage_size > page_size)
+		page_size = kpage_size;
 	blk_size = st.st_blksize;
 	alloc_units = page_size > blk_size ? page_size : blk_size;
 
