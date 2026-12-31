@@ -205,7 +205,7 @@ static void splice_test(void)
 
 static void setup(void)
 {
-	pipe_max_test_size = getpagesize();
+	pipe_max_test_size = tst_kernel_page_size();
 	file_write_str(PATH_KERN_DOMAINNAME, DOMAIN_INIT_NAME);
 	file_write_num(PATH_FS_PIPE_MAX_SIZE, 2 * pipe_max_test_size);
 }
