@@ -16,13 +16,13 @@ static struct lsm_ctx *ctx_null;
 static uint32_t ctx_size;
 static uint32_t ctx_size_small;
 static uint32_t ctx_size_big;
-static uint32_t page_size;
 
 static struct tcase {
 	uint32_t attr;
 	struct lsm_ctx **ctx;
 	uint32_t *size;
 	uint32_t flags;
+	int exp_errno;
 	char *msg;
 } tcases[] = {
 	{
@@ -41,6 +41,7 @@ static struct tcase {
 		.attr = LSM_ATTR_CURRENT,
 		.ctx = &ctx,
 		.size = &ctx_size_big,
+		.exp_errno = E2BIG,
 		.msg = "size is too big",
 	},
 	{
@@ -67,28 +68,32 @@ static void run(unsigned int n)
 	 */
 	memcpy(ctx, ctx_orig, LSM_CTX_SIZE_DEFAULT);
 
-	ctx_size = page_size;
-	ctx_size_small = 1;
-	ctx_size_big = ctx_size + 1;
-
-	TST_EXP_EXPR(lsm_set_self_attr(
-		tc->attr, *tc->ctx, *tc->size, tc->flags) == -1,
-		"%s", tc->msg);
+	if (tc->exp_errno) {
+		TST_EXP_FAIL(lsm_set_self_attr(
+			tc->attr, *tc->ctx, *tc->size, tc->flags),
+			tc->exp_errno, "%s", tc->msg);
+	} else {
+		TST_EXP_EXPR(lsm_set_self_attr(
+			tc->attr, *tc->ctx, *tc->size, tc->flags) == -1,
+			"%s", tc->msg);
+	}
 }
 
 static void setup(void)
 {
+	uint32_t size = LSM_CTX_SIZE_DEFAULT;
 	int ret;
-	uint32_t size;
 
 	verify_supported_attr_current();
 
-	page_size = SAFE_SYSCONF(_SC_PAGESIZE);
-	size = page_size;
+	ctx_size_small = 1;
+	ctx_size_big = tst_kernel_page_size() + 1;
 
 	ret = lsm_get_self_attr(LSM_ATTR_CURRENT, ctx_orig, &size, 0);
-	if (ret < 0)
+	if (ret <= 0 || ctx_orig->len < sizeof(*ctx_orig))
 		tst_brk(TBROK, "Can't read LSM current attribute");
+
+	ctx_size = ctx_orig->len;
 }
 
 static struct tst_test test = {
