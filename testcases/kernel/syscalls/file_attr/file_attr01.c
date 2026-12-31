@@ -149,7 +149,7 @@ static void setup(void)
 
 	valid_usize = FILE_ATTR_SIZE_LATEST;
 	small_usize = FILE_ATTR_SIZE_VER0 - 1;
-	big_usize = SAFE_SYSCONF(_SC_PAGESIZE) + 100;
+	big_usize = tst_kernel_page_size() + 100;
 
 	if (!strcmp(tst_device->fs_type, "tmpfs")) {
 		const char *const kconfig[] = {"CONFIG_TMPFS_XATTR=y", NULL};
