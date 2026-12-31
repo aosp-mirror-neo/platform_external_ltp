@@ -17,15 +17,29 @@
  * along with this program. If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include "config.h"
+
+#include <errno.h>
+#include <limits.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/personality.h>
 #include <sys/utsname.h>
-#include <stdbool.h>
-#include <limits.h>
+#include <unistd.h>
 
 #include "test.h"
+#include "tst_atomic.h"
 #include "tst_kernel.h"
 #include "tso_safe_stdio.h"
 #include "lapi/abisize.h"
+#include "lapi/fcntl.h"
+#ifdef HAVE_STRUCT_PROCMAP_QUERY
+#include <linux/fs.h>
+#endif
+#include "lapi/ioctl.h"
 
 static int get_kernel_bits_from_uname(struct utsname *buf)
 {
@@ -225,4 +239,97 @@ int tst_check_preempt_rt(void)
 	if (strstr(uval.version, "PREEMPT_RT"))
 		return 1;
 	return 0;
+}
+
+static int valid_page_size(uint64_t size)
+{
+	return size >= 4096 && (size & (size - 1)) == 0 && size <= INT_MAX;
+}
+
+static size_t procmap_query_page_size(uintptr_t addr)
+{
+	struct procmap_query query = {
+		.size = sizeof(query),
+		.query_addr = addr,
+	};
+	int fd, ret;
+
+	fd = open("/proc/self/maps", O_RDONLY | O_CLOEXEC);
+	if (fd < 0)
+		return 0;
+
+	ret = ioctl(fd, PROCMAP_QUERY, &query);
+	close(fd);
+	if (ret != 0)
+		return 0;
+
+	if (!valid_page_size(query.vma_page_size))
+		return 0;
+
+	return (size_t)query.vma_page_size;
+}
+
+static size_t smaps_kernel_page_size(uintptr_t addr)
+{
+	unsigned long start, end, size_kb;
+	char line[1024];
+	int found = 0;
+	FILE *fp;
+
+	fp = fopen("/proc/self/smaps", "r");
+	if (!fp)
+		return 0;
+
+	while (fgets(line, sizeof(line), fp)) {
+		if (sscanf(line, "%lx-%lx ", &start, &end) == 2) {
+			found = start <= addr && addr < end;
+			continue;
+		}
+
+		if (found && sscanf(line, "KernelPageSize: %lu kB", &size_kb) == 1) {
+			fclose(fp);
+			if (size_kb > INT_MAX / 1024)
+				return 0;
+			if (!valid_page_size((uint64_t)size_kb * 1024))
+				return 0;
+			return (size_t)size_kb * 1024;
+		}
+	}
+
+	fclose(fp);
+	return 0;
+}
+
+size_t tst_kernel_page_size(void)
+{
+	static tst_atomic_t kpage_size;
+	int saved_errno;
+	int32_t cached;
+	size_t size = 0, upage_size;
+	void *map;
+
+	cached = tst_atomic_load(&kpage_size);
+	if (cached > 0)
+		return (size_t)cached;
+
+	saved_errno = errno;
+	upage_size = getpagesize();
+	map = mmap(NULL, upage_size, PROT_NONE,
+		   MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if (map != MAP_FAILED) {
+		uintptr_t addr = (uintptr_t)map;
+
+		size = procmap_query_page_size(addr);
+		if (!size)
+			size = smaps_kernel_page_size(addr);
+		munmap(map, upage_size);
+	}
+
+	if (!size)
+		size = upage_size;
+
+	tst_atomic_store((int32_t)size, &kpage_size);
+	errno = saved_errno;
+
+	return size;
 }

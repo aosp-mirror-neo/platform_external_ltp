@@ -71,3 +71,4 @@ test_brk_pass
 test_brk_variant
 test_fail_variant
 test_cpu_vendor
+test_kernel_page_size

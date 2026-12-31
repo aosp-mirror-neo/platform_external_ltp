@@ -7,6 +7,7 @@
 #define TST_KERNEL_H__
 
 #include <stdbool.h>
+#include <stddef.h>
 
 /**
  * tst_kernel_bits() - Detect if running on 32bit or 64bit kernel.
@@ -76,5 +77,17 @@ int tst_check_driver(const char *driver);
  * Return: -1 if the kernel is RT, 0 otherwise.
  */
 int tst_check_preempt_rt(void);
+
+/**
+ * tst_kernel_page_size() - Return the kernel's base page size in bytes.
+ *
+ * Probe a temporary private anonymous mapping via PROCMAP_QUERY (Linux 6.11+)
+ * or KernelPageSize in /proc/self/smaps, falling back to getpagesize(). This
+ * may differ from getpagesize() when the kernel reports a different page size
+ * to userspace.
+ *
+ * Return: Kernel base page size in bytes.
+ */
+size_t tst_kernel_page_size(void);
 
 #endif	/* TST_KERNEL_H__ */
