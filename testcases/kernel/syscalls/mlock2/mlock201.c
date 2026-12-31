@@ -25,6 +25,7 @@
 #include "tst_test.h"
 #include "lapi/syscalls.h"
 #include "lapi/mlock2.h"
+#include "lapi/mmap.h"
 
 #define PAGES	8
 #define HPAGES	(PAGES / 2)
@@ -93,7 +94,16 @@ static void verify_mlock2(unsigned int n)
 	char *addr;
 
 	addr = SAFE_MMAP(NULL, PAGES * pgsz, PROT_WRITE,
-			 MAP_SHARED | MAP_ANONYMOUS, 0, 0);
+			 MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+
+	/*
+	 * Prevent multi-page anonymous THP/mTHP faults from populating
+	 * neighboring pages and inflating mincore() resident counts.
+	 * Ignore EINVAL/ENOSYS when THP or madvise() is unavailable.
+	 */
+	if (madvise(addr, PAGES * pgsz, MADV_NOHUGEPAGE) &&
+	    errno != EINVAL && errno != ENOSYS)
+		tst_brk(TBROK | TERRNO, "madvise(MADV_NOHUGEPAGE) failed");
 
 	if (tc->populate_pages)
 		memset(addr, 0, tc->populate_pages * pgsz);
