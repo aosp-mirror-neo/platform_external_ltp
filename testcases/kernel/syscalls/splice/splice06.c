@@ -22,7 +22,6 @@
 #include "lapi/splice.h"
 
 #define BUF_SIZE 100
-#define PIPE_MAX_INIT_SIZE 65536
 #define DOMAIN_INIT_NAME "LTP_INIT"
 #define DOMAIN_TEST_NAME "LTP_TEST"
 static int pipe_max_test_size;
@@ -208,7 +207,7 @@ static void setup(void)
 {
 	pipe_max_test_size = getpagesize();
 	file_write_str(PATH_KERN_DOMAINNAME, DOMAIN_INIT_NAME);
-	file_write_num(PATH_KERN_DOMAINNAME, PIPE_MAX_INIT_SIZE);
+	file_write_num(PATH_FS_PIPE_MAX_SIZE, 2 * pipe_max_test_size);
 }
 
 static struct tst_test test = {
